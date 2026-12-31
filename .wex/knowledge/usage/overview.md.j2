@@ -15,7 +15,9 @@ Each is a `MarketCandle`, the bar every broker of `symfony-remote-market-broker`
 - **A short span** is asked wider than it is, and cut once read: over a week or less, Yahoo gives a future's bars no more, without a word.
 - A width other than these two is refused, and so is a span that comes back in wider bars than asked: Yahoo does that without a word when a span is long.
 
-A share's prices are those after its splits, its dividends not taken off. What Yahoo writes that is no bar — a day without a price, the last quote put after the last bar — is left out.
+A share's prices are those after its splits, its dividends not taken off. In hours, the span asked has to reach the split: one that ends before it gives them at the price of the time. The volumes of its hours stay in the shares of the time, those of its days are told in today's.
+
+What Yahoo writes that is no bar — a day without a price, the last quote put after the last bar — is left out.
 
 ## A few symbols
 

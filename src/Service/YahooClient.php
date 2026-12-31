@@ -80,6 +80,10 @@ class YahooClient extends AbstractHttpRemote
      * in [from, to], oldest first; to the present when `to` is null, the bar
      * still open included. Hours reach two years back, days to the first.
      *
+     * A share's prices are those after its splits — in hours, after those the
+     * span reaches alone: ended before one, it gives them at the price of the
+     * time. The volumes of its hours stay in the shares of the time.
+     *
      * A day is laid at midnight UTC on the day it is of where the market
      * trades, whatever the hour it opens there.
      *
