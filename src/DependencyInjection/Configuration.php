@@ -16,7 +16,7 @@ class Configuration implements ConfigurationInterface
         $treeBuilder->getRootNode()
             ->children()
                 ->scalarNode('url')->defaultValue(YahooClient::DEFAULT_URL)->info('Where its site reads its charts.')->end()
-                ->scalarNode('user_agent')->defaultValue('wexample-symfony-remote-yahoo/1.0')->info('Who asks.')->end()
+                ->scalarNode('user_agent')->defaultValue('generic-research-client')->info('Who asks, as the source reads it.')->end()
             ->end()
             ->append(ClientOptionsConfigHelper::createNode(timeout: 30, retries: 5, retryDelay: 2));
 
