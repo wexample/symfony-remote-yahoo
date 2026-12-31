@@ -114,12 +114,21 @@ class YahooClient extends AbstractHttpRemote
 
         $zone = new DateTimeZone($chart['meta']['exchangeTimezoneName'] ?? 'UTC');
         $quote = $chart['indicators']['quote'][0] ?? [];
+        $times = $chart['timestamp'] ?? [];
         $candles = [];
 
-        foreach ($chart['timestamp'] ?? [] as $index => $time) {
+        // A market it keeps no days of has its last one told all the same, alone, at the moment of its last quote.
+        $lastDayAlone = self::DAY === $seconds && 1 === count($times);
+
+        // Out of a session, the last quote is put where it ends, on a quarter of an hour too.
+        if (self::DAY !== $seconds && [] !== $times && self::endsSession(end($times), $chart['meta'], $zone, $extendedHours)) {
+            array_pop($times);
+        }
+
+        foreach ($times as $index => $time) {
             $prices = array_map(static fn (string $price): int|float|null => $quote[$price][$index] ?? null, ['open', 'high', 'low', 'close']);
 
-            if (in_array(null, $prices, true) || 0 !== $time % self::ON) {
+            if (in_array(null, $prices, true) || (0 !== $time % self::ON && ! $lastDayAlone)) {
                 continue;
             }
 
@@ -179,6 +188,23 @@ class YahooClient extends AbstractHttpRemote
         $start = max($oldest, min($first - $away, min($last, time()) - self::SPAN));
 
         return [$start, max($last + $away, $start + self::SPAN)];
+    }
+
+    /**
+     * Whether the hours read are over at that moment of their day: no bar opens there any more.
+     *
+     * @param array<string, mixed> $meta
+     */
+    private static function endsSession(
+        int $time,
+        array $meta,
+        DateTimeZone $zone,
+        bool $extendedHours
+    ): bool {
+        $end = $meta['currentTradingPeriod'][$extendedHours ? 'post' : 'regular']['end'] ?? null;
+        $inTheDay = static fn (int $moment): string => new DateTimeImmutable('@'.$moment)->setTimezone($zone)->format('H:i');
+
+        return null !== $end && $inTheDay($time) >= $inTheDay($end);
     }
 
     /**

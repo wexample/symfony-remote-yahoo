@@ -31,12 +31,14 @@ class YahooClientTest extends TestCase
     private static function chart(
         array $bars,
         string $interval = '1d',
-        string $zone = 'America/New_York'
+        string $zone = 'America/New_York',
+        ?string $sessionEnd = null
     ): JsonMockResponse {
         $rows = array_values($bars);
+        $period = null === $sessionEnd ? [] : ['currentTradingPeriod' => ['regular' => ['end' => new DateTimeImmutable($sessionEnd.' UTC')->getTimestamp()]]];
 
         return new JsonMockResponse(['chart' => ['result' => [[
-            'meta' => ['symbol' => 'GC=F', 'exchangeTimezoneName' => $zone, 'dataGranularity' => $interval],
+            'meta' => ['symbol' => 'GC=F', 'exchangeTimezoneName' => $zone, 'dataGranularity' => $interval] + $period,
             ...([] === $bars ? [] : ['timestamp' => array_map(static fn (string $moment): int => new DateTimeImmutable($moment.' UTC')->getTimestamp(), array_keys($bars))]),
             'indicators' => ['quote' => [array_combine(['open', 'high', 'low', 'close', 'volume'], [array_column($rows, 0), array_column($rows, 1), array_column($rows, 2), array_column($rows, 3), array_column($rows, 4)])]],
         ]], 'error' => null]]);
@@ -150,6 +152,45 @@ class YahooClientTest extends TestCase
 
         $this->assertSame([$day.' 21:00 137.92 0', $day.' 22:00 137.6 0'], self::told($candles));
         $this->assertSame('true', $this->asked[0]['includePrePost']);
+    }
+
+    public function testTheLastDayOfAMarketWithoutDaysIsOne(): void
+    {
+        $from = new DateTimeImmutable('2026-12-01 UTC');
+        $quote = [786.31, 788.96, 780.74, 786.79, 83096];
+
+        $candles = $this->client(self::chart(['2026-12-30 11:05:32' => $quote], zone: 'Asia/Seoul'))->readCandles('^KS200', 86400, $from);
+        $this->assertSame(['2026-12-30 00:00 786.79 83096'], self::told($candles));
+
+        // After the days of another, it is the last quote.
+        $candles = $this->client(self::chart(['2026-12-29 14:30' => [1, 2, 1, 1.5, 10], '2026-12-30 21:00:01' => $quote]))->readCandles('^GSPC', 86400, $from);
+        $this->assertSame(['2026-12-29 00:00 1.5 10'], self::told($candles));
+    }
+
+    public function testTheLastQuotePutWhereTheSessionEndsIsNoBar(): void
+    {
+        $bars = [
+            '2026-12-29 05:00' => [1152500, 1160000, 1150000, 1155000, 275240],
+            '2026-12-30 05:00' => [1110000, 1121000, 1109000, 1120000, 186763],
+            '2026-12-30 06:00' => [1124000, 1124000, 1124000, 1124000, 0],
+        ];
+        $from = new DateTimeImmutable('2026-12-29 UTC');
+        $kept = ['2026-12-29 05:00 1155000 275240', '2026-12-30 05:00 1120000 186763'];
+
+        // Whichever session Yahoo has in mind, the one over or the next.
+        foreach (['2026-12-30 06:00', '2027-01-04 06:00'] as $end) {
+            $this->assertSame($kept, self::told($this->client(self::chart($bars, '1h', 'Asia/Seoul', $end))->readCandles('000660.KS', 3600, $from)));
+        }
+
+        // A session shorter than the days before takes nothing from them; a day's bar is never one.
+        $candles = $this->client(self::chart([
+            '2026-12-23 20:30' => [1, 2, 1, 2, 10],
+            '2026-12-24 17:30' => [2, 3, 2, 3, 10],
+            '2026-12-24 18:00' => [3, 3, 3, 3, 0],
+        ], '1h', sessionEnd: '2026-12-24 18:00'))->readCandles('NVDA', 3600, new DateTimeImmutable('2026-12-23 UTC'));
+        $this->assertSame(['2026-12-23 20:30 2 10', '2026-12-24 17:30 3 10'], self::told($candles));
+        $candles = $this->client(self::chart(['2026-12-24 18:00' => [3, 3, 3, 3, 10]], sessionEnd: '2026-12-24 18:00'))->readCandles('NVDA', 86400, new DateTimeImmutable('2026-12-24 UTC'));
+        $this->assertSame(['2026-12-24 00:00 3 10'], self::told($candles));
     }
 
     public function testHoursAreAskedNoFurtherBackThanTheyAreKept(): void
