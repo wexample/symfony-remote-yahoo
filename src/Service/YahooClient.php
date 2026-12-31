@@ -37,6 +37,12 @@ class YahooClient extends AbstractHttpRemote
     /** How far back it keeps those narrower than a day, a day short of what it says: it refuses a span that goes over. */
     private const string HOURS_BACK = '-729 days';
 
+    /** Asked over a week or less, a future comes back without a bar, and without a word: no span is asked shorter than this. */
+    private const int SPAN = 10 * self::DAY;
+
+    /** A session opens on a quarter of an hour, and its bars with it; what comes at another time is the last quote. */
+    private const int ON = 900;
+
     /** How it says a span has no bar, among its refusals. */
     private const string NO_BAR = "Data doesn't exist";
 
@@ -93,10 +99,9 @@ class YahooClient extends AbstractHttpRemote
         $interval = self::WIDTHS[$seconds] ?? throw new InvalidArgumentException(sprintf('Yahoo is not read by bars %d seconds wide.', $seconds));
         $first = $from->getTimestamp();
         $last = ($to ?? new DateTimeImmutable())->getTimestamp();
-        // A day opens east of Greenwich before the midnight it is laid at; asked from the one before.
-        $start = self::DAY === $seconds ? $first - self::DAY : max($first, new DateTimeImmutable(self::HOURS_BACK)->getTimestamp());
+        [$start, $end] = self::spanOf($seconds, $first, $last);
 
-        $chart = $this->ask($symbol, ['interval' => $interval, 'period1' => max(0, $start), 'period2' => $last] + ($extendedHours ? ['includePrePost' => 'true'] : []));
+        $chart = $this->ask($symbol, ['interval' => $interval, 'period1' => $start, 'period2' => $end] + ($extendedHours ? ['includePrePost' => 'true'] : []));
 
         if (null === $chart) {
             return [];
@@ -114,7 +119,7 @@ class YahooClient extends AbstractHttpRemote
         foreach ($chart['timestamp'] ?? [] as $index => $time) {
             $prices = array_map(static fn (string $price): int|float|null => $quote[$price][$index] ?? null, ['open', 'high', 'low', 'close']);
 
-            if (in_array(null, $prices, true) || 0 !== $time % 60) {
+            if (in_array(null, $prices, true) || 0 !== $time % self::ON) {
                 continue;
             }
 
@@ -154,6 +159,26 @@ class YahooClient extends AbstractHttpRemote
 
             return str_starts_with($said, self::NO_BAR) ? null : throw new RemoteException(self::KEY, trim(sprintf('%s: HTTP %d %s', $symbol, $status, $said)));
         });
+    }
+
+    /**
+     * What to ask for the bars that opened in [first, last]: that and more, cut
+     * once read — `SPAN` at least, a day on both sides for those that open away
+     * from the midnight they are laid at.
+     *
+     * @return array{int, int}
+     */
+    private static function spanOf(
+        int $seconds,
+        int $first,
+        int $last
+    ): array {
+        $away = self::DAY === $seconds ? self::DAY : 0;
+        $oldest = self::DAY === $seconds ? 0 : new DateTimeImmutable(self::HOURS_BACK)->getTimestamp();
+        // Widened to the past: what is not there yet does not count.
+        $start = max($oldest, min($first - $away, min($last, time()) - self::SPAN));
+
+        return [$start, max($last + $away, $start + self::SPAN)];
     }
 
     /**

@@ -96,9 +96,35 @@ class YahooClientTest extends TestCase
         $this->assertSame([
             'path' => '/v8/finance/chart/DX-Y.NYB',
             'interval' => '1d',
-            'period1' => (string) new DateTimeImmutable('2026-12-23 UTC')->getTimestamp(),
-            'period2' => (string) new DateTimeImmutable('2026-12-29 UTC')->getTimestamp(),
+            'period1' => (string) new DateTimeImmutable('2026-12-19 UTC')->getTimestamp(),
+            'period2' => (string) new DateTimeImmutable('2026-12-30 UTC')->getTimestamp(),
         ], $this->asked[0]);
+    }
+
+    public function testADayThatOpensAfterTheEndAskedIsNotMissed(): void
+    {
+        $candles = $this->client(self::chart([
+            '2026-12-29 14:30' => [1, 2, 1, 1.5, 10],
+            '2026-12-30 14:30' => [1.5, 3, 1, 2.5, 10],
+        ]))->readCandles('^GSPC', 86400, new DateTimeImmutable('2026-12-30 UTC'), new DateTimeImmutable('2026-12-30 08:20 UTC'));
+
+        $this->assertSame(['2026-12-30 00:00 2.5 10'], self::told($candles));
+        $this->assertSame((string) new DateTimeImmutable('2026-12-31 08:20 UTC')->getTimestamp(), $this->asked[0]['period2']);
+    }
+
+    /**
+     * A future's bars are left out of what is asked over a week or less.
+     */
+    public function testNoSpanIsAskedShorterThanTenDays(): void
+    {
+        $candles = $this->client(self::chart([
+            '2026-12-28 08:00' => [1, 1, 1, 1, 10],
+            '2026-12-29 12:00' => [2, 2, 2, 2, 10],
+            '2026-12-29 13:00' => [3, 3, 3, 3, 10],
+        ], '1h'))->readCandles('GC=F', 3600, new DateTimeImmutable('2026-12-29 12:00 UTC'), new DateTimeImmutable('2026-12-29 12:59 UTC'));
+
+        $this->assertSame(['2026-12-29 12:00 2 10'], self::told($candles));
+        $this->assertSame(10 * 86400, (int) $this->asked[0]['period2'] - (int) $this->asked[0]['period1']);
     }
 
     public function testADayThatOpensBeforeItsMidnightIsNotMissed(): void
@@ -119,7 +145,7 @@ class YahooClientTest extends TestCase
         $candles = $this->client(self::chart([
             $day.' 21:00' => [138.18, 138.2, 137.9, 137.92, 0],
             $day.' 22:00' => [137.92, 138, 137.5, 137.6, 0],
-            $day.' 22:23:11' => [137.6, 137.6, 137.6, 137.6, 0],
+            $day.' 22:55:00' => [137.6, 137.6, 137.6, 137.6, 0],
         ], '1h'))->readCandles('NVDA', 3600, $from, extendedHours: true);
 
         $this->assertSame([$day.' 21:00 137.92 0', $day.' 22:00 137.6 0'], self::told($candles));

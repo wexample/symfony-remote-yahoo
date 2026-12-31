@@ -9,6 +9,7 @@ Each is a `MarketCandle`, the bar every broker of `symfony-remote-market-broker`
 
 - **A day** is laid at midnight UTC on the day it is of where the market trades: Tuesday's in Sydney on Tuesday, though it opened on Monday evening in London. A day's price is known at its end, so from the next midnight on.
 - **An hour** opens when its market says: a share's session at half past nine in New York. `extendedHours` adds those before and after it, which come without a volume.
+- **A short span** is asked wider than it is, and cut once read: over a week or less, Yahoo gives a future's bars no more, without a word.
 - A width other than these two is refused, and so is a span that comes back in wider bars than asked: Yahoo does that without a word when a span is long.
 
 A share's prices are those after its splits, its dividends not taken off. What Yahoo writes that is no bar — a day without a price, the last quote put after the last bar — is left out.
