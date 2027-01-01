@@ -1,7 +1,7 @@
 {
   "name": "wexample/symfony-remote-yahoo",
   "description": "Yahoo Finance's public charts as a symfony-remote: the bars of a share, a future, an index or a currency, without an account",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "type": "library",
   "license": "MIT",
   "autoload": {
@@ -27,7 +27,7 @@
     "wexample/php-remote": ">=5.1.0",
     "wexample/symfony-helpers": ">=21.0.0",
     "wexample/symfony-remote": ">=3.1.0",
-    "wexample/symfony-remote-market-broker": ">=3.2.0"
+    "wexample/symfony-remote-market-broker": ">=3.3.0"
   },
   "require-dev": {
     "phpunit/phpunit": "^13"
